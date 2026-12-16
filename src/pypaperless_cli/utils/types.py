@@ -1,6 +1,6 @@
 """Custom variable types."""
 
-from typing import Annotated
+from typing import Annotated, Any, TypedDict
 
 from cyclopts import Parameter
 
@@ -21,7 +21,12 @@ Document = Annotated[int, Parameter(
     validator = validators.document_exists
     )]
 
-CustomFieldKeyValue = Annotated[str|int, Parameter(
+class CustomFieldKeyValueDict(TypedDict):
+    """Custom field as returned by `converters.custom_field_name_to_id`."""
+    id: int
+    value: Any
+
+CustomFieldKeyValue = Annotated[CustomFieldKeyValueDict, Parameter(
     converter = converters.custom_field_name_to_id,
     validator = validators.custom_field_exists
     )]
