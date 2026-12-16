@@ -3,6 +3,7 @@
 from typing import Annotated, Any, Optional
 
 from cyclopts import Parameter
+from pypaperless.const import EndpointPath
 from pypaperless.models.filters import CustomFieldFilters, TagFilters
 
 from rich.console import Console
@@ -33,6 +34,11 @@ async def show(
     """
 
     async with PaperlessAsyncAPI() as paperless:
+        if json:
+            # Print the API response as is, pypaperless models don't serialize back to it (e.g. notes are left out)
+            Console().print_json(data=await paperless.runtime.transport.get(EndpointPath.DOCUMENTS_SINGLE.format(pk=id)))
+            return
+
         document = await paperless.documents(id)
         
         # Everything except created date is optional
@@ -82,40 +88,36 @@ async def show(
                         "data_type": field.data_type
                     })
 
-    if json:
-        Console().print_json(data=document.model_dump(mode="json", by_alias=True))
+    table = Table.grid(padding=(0,3))
 
+    table.add_column(style="blue")
+    table.add_column(style="green", no_wrap=True)
+
+    # Explicitly check title as NoneHighlighter doesn't work well with additional styles
+    if doc_title is not None:
+        table.add_row("[b]Title", f"[b]{doc_title}")
     else:
-        table = Table.grid(padding=(0,3))
+        table.add_row("[b]Title", f"[b purple]{str(doc_title)}")
 
-        table.add_column(style="blue")
-        table.add_column(style="green", no_wrap=True)
+    table.add_row("ID", str(document.id))
+    table.add_row("ASN", highlight_none(str(document.archive_serial_number)))
+    table.add_row("Created", str(document.created))
+    table.add_row("Correspondent", highlight_none(str(correspondent)))
+    table.add_row("Document type", highlight_none(str(doc_type)))
+    table.add_row("Storage path", highlight_none(str(storage_path)))
 
-        # Explicitly check title as NoneHighlighter doesn't work well with additional styles
-        if doc_title is not None:
-            table.add_row("[b]Title", f"[b]{doc_title}")
-        else:
-            table.add_row("[b]Title", f"[b purple]{str(doc_title)}")
+    if tags:
+        table.add_row("Tags", "\n".join([tag.name for tag in tags]))
+    else:
+        table.add_row("Tags", highlight_none(str(None)))
 
-        table.add_row("ID", str(document.id))
-        table.add_row("ASN", highlight_none(str(document.archive_serial_number)))
-        table.add_row("Created", str(document.created))
-        table.add_row("Correspondent", highlight_none(str(correspondent)))
-        table.add_row("Document type", highlight_none(str(doc_type)))
-        table.add_row("Storage path", highlight_none(str(storage_path)))
+    table.add_row("Details", f"{appconfig.current.host}{GUI_PATH['documents_details'].format(pk=document.id)}")
 
-        if tags:
-            table.add_row("Tags", "\n".join([tag.name for tag in tags]))
-        else:
-            table.add_row("Tags", highlight_none(str(None)))
+    table.add_row("[white]Custom fields")
+    if custom_fields:
+        for custom_field in custom_fields:
+            table.add_row(custom_field["name"], highlight_none(str(custom_field["value"])))
+    else:
+        table.add_row(highlight_none(str(None)))
 
-        table.add_row("Details", f"{appconfig.current.host}{GUI_PATH['documents_details'].format(pk=document.id)}")
-
-        table.add_row("[white]Custom fields")
-        if custom_fields:
-            for custom_field in custom_fields:
-                table.add_row(custom_field["name"], highlight_none(str(custom_field["value"])))
-        else:
-            table.add_row(highlight_none(str(None)))
-
-        Console().print(table)
+    Console().print(table)
