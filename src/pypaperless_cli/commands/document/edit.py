@@ -1,6 +1,6 @@
 """Method for editing documents."""
 
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, List, Literal, Optional
 
 from cyclopts import Group, Parameter
 from pypaperless.models import DocumentCustomFieldList
@@ -12,13 +12,17 @@ from pypaperless_cli.utils.types import CustomFieldKeyValue, Document
 group_tags = Group(name = "Tags parameters", sort_key=groups.standard_fields.sort_key+1)
 group_custom_fields = Group(name = "Custom fields parameters", sort_key=group_tags.sort_key+1)
 
+def _none_if_empty(value: Any) -> Any:
+    """An empty value clears a field, Paperless-ngx expects `null` for that."""
+    return None if value == "" else value
+
 async def edit(
     id: Document,
     /, *,
-    asn: Optional[int] = None,
-    correspondent: Optional[int] = None,
-    document_type: Optional[int] = None,
-    storage_path: Optional[int] = None,
+    asn: Optional[int | Literal[""]] = None,
+    correspondent: Optional[int | Literal[""]] = None,
+    document_type: Optional[int | Literal[""]] = None,
+    storage_path: Optional[int | Literal[""]] = None,
     title: Optional[str] = None,
     created_date: Optional[str] = None,
     
@@ -76,14 +80,15 @@ async def edit(
         The ID of the document to be updated.
     asn: int
         Archive serial number. The unique identifier of the document in your physical document binders.
+        An empty value clears it.
     correspondent: int
-        ID of the correspondent.
+        ID of the correspondent. An empty value clears it.
     document_type: int
-        ID of the document type.
+        ID of the document type. An empty value clears it.
     storage_path: int
-        ID of the storage path.
+        ID of the storage path. An empty value clears it.
     title: str
-        Document title
+        Document title. An empty value clears it.
     created_date: str
         The ISO 8601 date (YYYY-MM-DD) the document was initially issued.
 
@@ -99,6 +104,10 @@ async def edit(
         Unassign given custom fields.
     """
 
+    # Paperless-ngx requires a created date
+    if created_date == "":
+        raise ValueError("The created date can't be cleared")
+
     async with PaperlessAsyncAPI() as paperless:
         # Populate custom fields cache so document custom field values are typed
         paperless.runtime.cache.custom_fields = await paperless.custom_fields.as_dict()
@@ -109,19 +118,20 @@ async def edit(
         if document.custom_fields is None:
             document.custom_fields = DocumentCustomFieldList()
 
-        if asn:
-            document.archive_serial_number = asn
-        
-        if correspondent:
-            document.correspondent = correspondent
-        
-        if document_type:
-            document.document_type = document_type
-        
-        if storage_path:
-            document.storage_path = storage_path
-        
-        if title:
+        if asn is not None:
+            document.archive_serial_number = _none_if_empty(asn)
+
+        if correspondent is not None:
+            document.correspondent = _none_if_empty(correspondent)
+
+        if document_type is not None:
+            document.document_type = _none_if_empty(document_type)
+
+        if storage_path is not None:
+            document.storage_path = _none_if_empty(storage_path)
+
+        # Paperless-ngx expects an empty string instead of `null` to clear the title
+        if title is not None:
             document.title = title
         
         if created_date:
@@ -147,17 +157,19 @@ async def edit(
 
         if add_custom_fields:
             for f in add_custom_fields:
+                value = _none_if_empty(f["value"])
+
                 if f["id"] in document.custom_fields:
                     # Update existing custom fields with possibly new values
                     # (re-drafted instead of assigning `.value`, which pydantic wouldn't validate)
                     if f["value"] is not None:
                         custom_field = await paperless.custom_fields(f["id"])
                         document.custom_fields.remove(f["id"])
-                        document.custom_fields.add(custom_field.draft_value(f["value"]))
+                        document.custom_fields.add(custom_field.draft_value(value))
                 else:
                     # Add new custom fields
                     custom_field = await paperless.custom_fields(f["id"])
-                    document.custom_fields.add(custom_field.draft_value(f["value"]))
+                    document.custom_fields.add(custom_field.draft_value(value))
             
             # Custom fields are only updated by paperless-api when updating all fields (PUT)
             only_changed = False
