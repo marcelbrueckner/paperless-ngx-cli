@@ -20,7 +20,7 @@ pypaperless = "^6.0.3"
 
 [tool.poetry.group.dev.dependencies]
 mypy = "^1.9.0"
-pytest = "^8.1.1"
+pytest = "^9.0.3"
 httpx = {extras = ["cli"], version = "^0.28.1"}
 
 
