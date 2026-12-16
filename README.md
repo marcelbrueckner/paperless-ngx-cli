@@ -8,9 +8,9 @@ I wrapped things in simple python scripts which eventually became this tool whic
 
 ## Requirements
 
-- Python 3.13+
+- Python 3.12+
 - Paperless-ngx >= 3.0
-- [pypaperless](https://github.com/tb1337/pypaperless) >= 6 (installed automatically)
+- [pypaperless](https://github.com/tb1337/pypaperless) >= 6.0.3 (installed automatically)
 
 ## Usage
 
